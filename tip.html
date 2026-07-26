@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tip Calculator</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --accent: #f97316;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    font-family: system-ui, -apple-system, sans-serif;
+    color: var(--text);
+  }
+  .card {
+    background: var(--card);
+    padding: 32px;
+    border-radius: 16px;
+    width: 360px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+  }
+  h1 {
+    margin: 0 0 24px;
+    font-size: 22px;
+    text-align: center;
+  }
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    margin-top: 16px;
+  }
+  input, select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: var(--text);
+    font-size: 16px;
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .custom-tip {
+    display: none;
+  }
+  .custom-tip.visible {
+    display: block;
+  }
+  .results {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #334155;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 15px;
+  }
+  .row .label { color: var(--muted); }
+  .row .value { font-weight: 600; }
+  .row.total .value { color: var(--accent); font-size: 18px; }
+  .error {
+    color: #f87171;
+    font-size: 13px;
+    margin-top: 4px;
+    min-height: 16px;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>🧾 Tip Calculator</h1>
+
+  <label for="bill">Bill amount</label>
+  <input id="bill" type="number" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+  <div class="error" id="billError"></div>
+
+  <label for="tipSelect">Tip percentage</label>
+  <select id="tipSelect">
+    <option value="10">10%</option>
+    <option value="15" selected>15%</option>
+    <option value="18">18%</option>
+    <option value="20">20%</option>
+    <option value="25">25%</option>
+    <option value="custom">Custom...</option>
+  </select>
+
+  <div class="custom-tip" id="customTipWrap">
+    <label for="customTip">Custom tip %</label>
+    <input id="customTip" type="number" placeholder="0" min="0" step="1" inputmode="decimal">
+  </div>
+
+  <label for="people">Split between</label>
+  <input id="people" type="number" placeholder="1" min="1" step="1" inputmode="numeric" value="1">
+  <div class="error" id="peopleError"></div>
+
+  <div class="results">
+    <div class="row">
+      <span class="label">Tip amount</span>
+      <span class="value" id="tipAmount">$0.00</span>
+    </div>
+    <div class="row">
+      <span class="label">Per person (tip)</span>
+      <span class="value" id="tipPerPerson">$0.00</span>
+    </div>
+    <div class="row total">
+      <span class="label">Total per person</span>
+      <span class="value" id="totalPerPerson">$0.00</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- Element references (never reassigned) ---
+  const billInput = document.getElementById('bill');
+  const tipSelect = document.getElementById('tipSelect');
+  const customTipWrap = document.getElementById('customTipWrap');
+  const customTipInput = document.getElementById('customTip');
+  const peopleInput = document.getElementById('people');
+
+  const billErrorEl = document.getElementById('billError');
+  const peopleErrorEl = document.getElementById('peopleError');
+
+  const tipAmountEl = document.getElementById('tipAmount');
+  const tipPerPersonEl = document.getElementById('tipPerPerson');
+  const totalPerPersonEl = document.getElementById('totalPerPerson');
+
+  // Parses a raw input string into a valid non-negative number, or null if invalid.
+  const parsePositiveNumber = (rawValue) => {
+    if (rawValue.trim() === '') {
+      return null;
+    }
+
+    const parsed = Number(rawValue);
+
+    if (Number.isNaN(parsed) === true || parsed < 0) {
+      return null;
+    }
+
+    return parsed;
+  };
+
+  // Formats a number as a currency string; falls back to $0.00 if not finite.
+  const formatCurrency = (value) => {
+    if (Number.isFinite(value) !== true) {
+      return '$0.00';
+    }
+    return `$${value.toFixed(2)}`;
+  };
+
+  const getTipPercent = () => {
+    if (tipSelect.value !== 'custom') {
+      return parsePositiveNumber(tipSelect.value);
+    }
+
+    const customValue = parsePositiveNumber(customTipInput.value);
+    return customValue;
+  };
+
+  const recalculate = () => {
+    // Reset error messages every run
+    billErrorEl.textContent = '';
+    peopleErrorEl.textContent = '';
+
+    const billValue = parsePositiveNumber(billInput.value);
+    const tipPercent = getTipPercent();
+    const peopleRaw = parsePositiveNumber(peopleInput.value);
+
+    // Validate bill
+    if (billInput.value.trim() !== '' && billValue === null) {
+      billErrorEl.textContent = 'Enter a valid amount';
+    }
+
+    // Validate people count (must be a whole number >= 1)
+    let peopleCount = peopleRaw;
+    if (peopleRaw === null || peopleRaw < 1) {
+      if (peopleInput.value.trim() !== '') {
+        peopleErrorEl.textContent = 'Enter at least 1 person';
+      }
+      peopleCount = 1;
+    }
+
+    // Guard against missing/invalid data -> show clean zeros, never NaN
+    const hasValidBill = billValue !== null;
+    const hasValidTip = tipPercent !== null;
+
+    if (hasValidBill === false || hasValidTip === false) {
+      tipAmountEl.textContent = formatCurrency(0);
+      tipPerPersonEl.textContent = formatCurrency(0);
+      totalPerPersonEl.textContent = formatCurrency(0);
+      return;
+    }
+
+    const tipAmount = billValue * (tipPercent / 100);
+    const totalAmount = billValue + tipAmount;
+
+    const tipPerPerson = tipAmount / peopleCount;
+    const totalPerPerson = totalAmount / peopleCount;
+
+    tipAmountEl.textContent = formatCurrency(tipAmount);
+    tipPerPersonEl.textContent = formatCurrency(tipPerPerson);
+    totalPerPersonEl.textContent = formatCurrency(totalPerPerson);
+  };
+
+  const toggleCustomTipVisibility = () => {
+    if (tipSelect.value === 'custom') {
+      customTipWrap.classList.add('visible');
+    } else {
+      customTipWrap.classList.remove('visible');
+    }
+  };
+
+  // --- Event listeners: recalculate on every input event ---
+  billInput.addEventListener('input', recalculate);
+  peopleInput.addEventListener('input', recalculate);
+  customTipInput.addEventListener('input', recalculate);
+
+  tipSelect.addEventListener('change', () => {
+    toggleCustomTipVisibility();
+    recalculate();
+  });
+
+  // Initial render
+  toggleCustomTipVisibility();
+  recalculate();
+</script>
+
+</body>
+</html>
